@@ -251,8 +251,12 @@ export async function createStudentsBulk(payloads, options = {}) {
 }
 
 export async function updateStudent(id, payload) {
-  assertRequiredStudentFields(payload, { allowMissingDob: false });
+  // Imported students may have no date of birth; they must still be editable.
+  assertRequiredStudentFields(payload, { allowMissingDob: true });
   assertStudentIdNotProvided(payload);
+  if (String(payload.date_of_birth ?? "").trim() && !normalizeDateInput(payload.date_of_birth)) {
+    throw Object.assign(new Error("Date of birth must be YYYY-MM-DD"), { statusCode: 400 });
+  }
   await assertStudentNotDuplicateByNameDob(payload, query, id);
 
   const houseId = await resolveHouseIdFromCode(payload.house);
@@ -294,28 +298,68 @@ export async function updateStudent(id, payload) {
   return result.rows[0];
 }
 
-export async function deleteStudent(id) {
+export async function deleteStudent(id, { force = false } = {}) {
+  if (!force) {
+    const scored = await query(
+      `
+        SELECT COUNT(*)::int AS results, COALESCE(SUM(points), 0)::int AS points
+        FROM (
+          SELECT points_awarded AS points FROM event_results WHERE student_id = $1
+          UNION ALL
+          SELECT points FROM athletics_results WHERE student_id = $1
+        ) r
+      `,
+      [id]
+    );
+    const { results, points } = scored.rows[0];
+    if (results > 0) {
+      throw Object.assign(
+        new Error(`This student has ${results} result(s). Deleting removes ${points} point(s) from the house.`),
+        { statusCode: 409 }
+      );
+    }
+  }
+
   const result = await query("DELETE FROM students WHERE id = $1 RETURNING id", [id]);
   if (!result.rows[0]) {
     throw Object.assign(new Error("Student not found"), { statusCode: 404 });
   }
 }
 
-export async function listStudents(search) {
-  if (!search) {
-    const result = await query(`${StudentModel.baseSelect} ORDER BY s.name LIMIT 200`);
-    return result.rows;
-  }
+const PAGE_SIZE = 100;
+const SEARCH_WHERE = "WHERE s.student_id ILIKE $1 OR s.name ILIKE $1 OR s.student_number ILIKE $1";
 
-  const q = `%${search}%`;
+export async function listStudents(search, page = 1) {
+  const offset = (Math.max(1, Number(page) || 1) - 1) * PAGE_SIZE;
+  const params = search ? [`%${search}%`] : [];
   const result = await query(
-    `${StudentModel.baseSelect}
-     WHERE s.student_id ILIKE $1 OR s.name ILIKE $1
-     ORDER BY s.name
-     LIMIT 50`,
-    [q]
+    `${StudentModel.baseSelect} ${search ? SEARCH_WHERE : ""}
+     ORDER BY s.name, s.id LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
+    params
   );
   return result.rows;
+}
+
+export async function countStudents(search) {
+  const result = await query(
+    `SELECT COUNT(*)::int AS total FROM students s ${search ? SEARCH_WHERE : ""}`,
+    search ? [`%${search}%`] : []
+  );
+  return result.rows[0].total;
+}
+
+// Exact match on the student ID or the school admission number.
+export async function lookupStudent(code) {
+  const result = await query(
+    `${StudentModel.baseSelect}
+     WHERE UPPER(s.student_id) = UPPER($1) OR UPPER(s.student_number) = UPPER($1)
+     ORDER BY (UPPER(s.student_id) = UPPER($1)) DESC LIMIT 1`,
+    [String(code || "").trim()]
+  );
+  if (!result.rows[0]) {
+    throw Object.assign(new Error("No student with that ID"), { statusCode: 404 });
+  }
+  return result.rows[0];
 }
 
 export async function getStudentDetection(studentId) {

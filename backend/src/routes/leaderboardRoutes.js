@@ -5,7 +5,6 @@ import {
   eventPointsBreakdownHandler,
   houseChampionHandler,
   leaderboardHandler,
-  loadOfficialSheetPointsHandler,
   saveManualEventPointsHandler
 } from "../controllers/leaderboardController.js";
 
@@ -17,6 +16,5 @@ router.get("/event-breakdown", eventPointsBreakdownHandler);
 router.post("/event-breakdown/add-event", addManualEventHandler);
 router.delete("/event-breakdown", deleteManualEventsHandler);
 router.post("/event-breakdown/save", saveManualEventPointsHandler);
-router.post("/load-official-sheet", loadOfficialSheetPointsHandler);
 
 export default router;

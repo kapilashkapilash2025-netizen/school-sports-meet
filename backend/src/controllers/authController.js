@@ -1,4 +1,4 @@
-import { loginAdmin } from "../services/authService.js";
+import { changeAdminPassword, loginAdmin } from "../services/authService.js";
 import { env } from "../config/env.js";
 
 function getCookieOptions() {
@@ -20,6 +20,15 @@ export async function login(req, res, next) {
     res.cookie("admin_token", data.token, getCookieOptions());
 
     res.json({ admin: data.admin, token: data.token });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function changePasswordHandler(req, res, next) {
+  try {
+    await changeAdminPassword(req.admin.sub, req.body.currentPassword, req.body.newPassword);
+    res.json({ message: "Password changed" });
   } catch (error) {
     next(error);
   }

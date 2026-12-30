@@ -23,7 +23,9 @@ export default function EventForm({ onSubmit }) {
   return (
     <form className="grid-form" onSubmit={submit}>
       <input required placeholder="Event Name (100m race)" value={form.name} onChange={(e) => update("name", e.target.value)} />
-      <input required placeholder="Event Type" value={form.event_type} onChange={(e) => update("event_type", e.target.value)} />
+      <select value={form.event_type} onChange={(e) => update("event_type", e.target.value)}>
+        <option>Track</option><option>Field</option><option>Group Game</option>
+      </select>
       <select value={form.age_category} onChange={(e) => update("age_category", e.target.value)}>
         <option>Under 12</option><option>Under 14</option><option>Under 16</option><option>Under 18</option><option>Under 20</option>
       </select>

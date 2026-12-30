@@ -123,7 +123,7 @@ export default function ResultEntryForm({ events, onSubmit }) {
       {selectedEvent ? (
         <div className="selected-event-banner">
           <strong>{selectedEvent.name}</strong>
-          <span>{selectedEvent.event_type} • {normalizeScoringMode(selectedEvent.scoring_type || selectedEvent.scoring_mode)}</span>
+          <span>{selectedEvent.event_type} - {normalizeScoringMode(selectedEvent.scoring_type || selectedEvent.scoring_mode)}</span>
         </div>
       ) : null}
 

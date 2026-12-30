@@ -30,3 +30,20 @@ export async function loginAdmin(email, password) {
     }
   };
 }
+
+export async function changeAdminPassword(adminId, currentPassword, newPassword) {
+  const next = String(newPassword || "");
+  // bcrypt ignores everything past 72 bytes.
+  if (next.length < 8 || Buffer.byteLength(next) > 72) {
+    throw Object.assign(new Error("New password must be 8 to 72 characters"), { statusCode: 400 });
+  }
+
+  const result = await query("SELECT password_hash FROM admins WHERE id = $1", [adminId]);
+  const current = result.rows[0]?.password_hash;
+  // 400, not 401: the session is fine, only the typed password is wrong.
+  if (!current || !(await bcrypt.compare(String(currentPassword || ""), current))) {
+    throw Object.assign(new Error("Current password is wrong"), { statusCode: 400 });
+  }
+
+  await query("UPDATE admins SET password_hash = $1 WHERE id = $2", [await bcrypt.hash(next, 10), adminId]);
+}

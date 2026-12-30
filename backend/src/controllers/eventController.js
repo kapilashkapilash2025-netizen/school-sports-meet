@@ -1,10 +1,10 @@
+import { deleteEvent } from "../services/eventService.js";
 import {
   addParticipantToEvent,
   createEvent,
   getDashboardMetrics,
   getEventParticipants,
   listEvents,
-  loadOfficialEvents,
   removeParticipantFromEvent
 } from "../services/eventService.js";
 
@@ -21,18 +21,6 @@ export async function listEventsHandler(_req, res, next) {
   try {
     const events = await listEvents();
     res.json(events);
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function loadOfficialEventsHandler(_req, res, next) {
-  try {
-    const events = await loadOfficialEvents();
-    res.json({
-      message: "Official sports meet events loaded successfully.",
-      events
-    });
   } catch (error) {
     next(error);
   }
@@ -68,6 +56,15 @@ export async function addParticipantHandler(req, res, next) {
 export async function removeParticipantHandler(req, res, next) {
   try {
     await removeParticipantFromEvent(Number(req.params.id), Number(req.params.participantId));
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteEventHandler(req, res, next) {
+  try {
+    await deleteEvent(Number(req.params.id));
     res.status(204).send();
   } catch (error) {
     next(error);

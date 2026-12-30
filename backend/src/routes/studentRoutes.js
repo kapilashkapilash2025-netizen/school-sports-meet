@@ -12,6 +12,8 @@ import {
   updateStudentHandler
 } from "../controllers/studentController.js";
 
+import { bulkImportHandler, countStudentsHandler, lookupStudentHandler } from "../controllers/studentController.js";
+
 const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -19,6 +21,9 @@ const upload = multer({
 });
 
 router.get("/", listStudentsHandler);
+router.get("/count", countStudentsHandler);
+router.get("/lookup/:code", lookupStudentHandler);
+router.post("/bulk", bulkImportHandler);
 router.get("/detect/:studentId", detectStudentHandler);
 router.get("/profile/:id", studentProfileHandler);
 router.get("/house/:houseCode", houseMembersHandler);

@@ -13,11 +13,28 @@ import leaderboardRoutes from "./routes/leaderboardRoutes.js";
 import resultRoutes from "./routes/resultRoutes.js";
 import studentRoutes from "./routes/studentRoutes.js";
 import systemRoutes from "./routes/systemRoutes.js";
+import { getLeaderboard } from "./services/leaderboardService.js";
 
 const app = express();
 
 app.set("trust proxy", 1);
 app.use(helmet());
+
+// Read-only house points for the school website. Off unless PUBLIC_RESULTS=on,
+// so nothing is given away before the final-day ceremony.
+app.get("/api/public/leaderboard", cors(), async (_req, res, next) => {
+  if (process.env.PUBLIC_RESULTS !== "on") {
+    res.status(404).json({ message: "Results are not published" });
+    return;
+  }
+  try {
+    const rows = await getLeaderboard();
+    res.json(rows.map((row) => ({ house: row.house_name, points: row.total_points })));
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use(
   cors({
     origin(origin, callback) {
@@ -36,6 +53,8 @@ app.use(
     credentials: true
   })
 );
+// A whole-school upload is far bigger than the default 100kb body limit.
+app.use("/api/students/bulk", express.json({ limit: "3mb" }));
 app.use(express.json());
 app.use(cookieParser());
 app.use(morgan("dev"));

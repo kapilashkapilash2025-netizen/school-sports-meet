@@ -1,144 +1,166 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import api from "../api/client";
+import EventForm from "../components/EventForm";
+import { houseClass } from "../utils/house";
+
+const HOUSES = ["Valuvar House", "Barathi House", "Vipulanthar House", "Navalar House"];
 
 export default function EventParticipantsPage() {
   const [params] = useSearchParams();
   const [events, setEvents] = useState([]);
-  const [selectedEvent, setSelectedEvent] = useState("");
-  const [students, setStudents] = useState([]);
-  const [participants, setParticipants] = useState([]);
-  const [search, setSearch] = useState("");
-  const [error, setError] = useState("");
-  const navigate = useNavigate();
+  const [eventId, setEventId] = useState(params.get("eventId") || "");
+  const [players, setPlayers] = useState([]);
+  const [code, setCode] = useState("");
+  const [found, setFound] = useState(null);
+  const [message, setMessage] = useState({ text: "", ok: false });
+  const [showForm, setShowForm] = useState(false);
+  const input = useRef(null);
 
+  const event = events.find((e) => String(e.id) === String(eventId));
+  const fail = (err, fallback) => setMessage({ text: err.response?.data?.message || fallback, ok: false });
+
+  const loadEvents = async () => setEvents((await api.get("/events")).data);
+  const loadPlayers = async (id) => setPlayers(id ? (await api.get(`/events/${id}/participants`)).data : []);
+
+  useEffect(() => { loadEvents().catch((err) => fail(err, "Could not load events.")); }, []);
   useEffect(() => {
-    const load = async () => {
-      const { data } = await api.get("/events");
-      setEvents(data);
-      const initialEvent = params.get("eventId");
-      if (initialEvent) setSelectedEvent(initialEvent);
-    };
-    load();
-  }, [params]);
+    setFound(null);
+    setMessage({ text: "", ok: false });
+    loadPlayers(eventId).catch((err) => fail(err, "Could not load players."));
+  }, [eventId]);
 
-  useEffect(() => {
-    if (!selectedEvent) {
-      setParticipants([]);
-      return;
-    }
-    const load = async () => {
-      const { data } = await api.get(`/events/${selectedEvent}/participants`);
-      setParticipants(data);
-    };
-    load();
-  }, [selectedEvent]);
-
-  useEffect(() => {
-    if (!search.trim()) {
-      setStudents([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      const { data } = await api.get("/students", { params: { search } });
-      setStudents(data);
-    }, 220);
-
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  const addParticipant = async (studentDbId) => {
-    if (!selectedEvent) {
-      setError("Select an event first");
-      return;
-    }
-
-    setError("");
+  const createEvent = async (payload) => {
     try {
-      await api.post(`/events/${selectedEvent}/participants`, { student_id: studentDbId });
-      const { data } = await api.get(`/events/${selectedEvent}/participants`);
-      setParticipants(data);
+      const { data } = await api.post("/events", payload);
+      await loadEvents();
+      setEventId(String(data.id));
+      setShowForm(false);
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to add participant");
+      fail(err, "Could not create the event.");
+      throw err;
     }
   };
 
-  const removeParticipant = async (participantId) => {
-    await api.delete(`/events/${selectedEvent}/participants/${participantId}`);
-    const { data } = await api.get(`/events/${selectedEvent}/participants`);
-    setParticipants(data);
+  const deleteEvent = async () => {
+    if (!window.confirm(`Delete "${event.name}" and its player list?`)) return;
+    try {
+      await api.delete(`/events/${eventId}`);
+      setEventId("");
+      await loadEvents();
+    } catch (err) {
+      fail(err, "Could not delete the event.");
+    }
+  };
+
+  const find = async (e) => {
+    e.preventDefault();
+    setFound(null);
+    setMessage({ text: "", ok: false });
+    try {
+      setFound((await api.get(`/students/lookup/${encodeURIComponent(code.trim())}`)).data);
+    } catch (err) {
+      fail(err, "Search failed.");
+    }
+  };
+
+  const wrongGender = found && event && event.gender_category !== "Mixed" && found.gender !== event.gender_category;
+
+  const add = async () => {
+    try {
+      await api.post(`/events/${eventId}/participants`, { student_id: found.id });
+      await Promise.all([loadPlayers(eventId), loadEvents()]);
+      setMessage({ text: `${found.name} added to ${found.house_name}.`, ok: true });
+      setFound(null);
+      setCode("");
+      input.current?.focus();
+    } catch (err) {
+      fail(err, "Could not add the player.");
+    }
+  };
+
+  const remove = async (player) => {
+    if (!window.confirm(`Remove ${player.student_name} from this event?`)) return;
+    try {
+      await api.delete(`/events/${eventId}/participants/${player.participant_id}`);
+      await Promise.all([loadPlayers(eventId), loadEvents()]);
+    } catch (err) {
+      fail(err, "Could not remove the player.");
+    }
   };
 
   return (
     <div>
-      <div className="page-head"><h2>Participant Management</h2></div>
-      <div className="toolbar">
-        <select value={selectedEvent} onChange={(e) => setSelectedEvent(e.target.value)}>
-          <option value="">Select Event</option>
-          {events.map((event) => (
-            <option key={event.id} value={event.id}>{event.name}</option>
-          ))}
-        </select>
-        <input
-          placeholder="Search student by ID or name"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      <div className="page-head page-head-row">
+        <div>
+          <h2>Event Players</h2>
+          <p className="muted">Choose an event, type a student ID or admission number, then add.</p>
+        </div>
+        <button className="btn secondary" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close" : "New Event"}</button>
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {showForm && (
+        <section className="card">
+          <h3>New Event</h3>
+          <EventForm onSubmit={createEvent} />
+        </section>
+      )}
 
-      <div className="card">
-        <h3>Student Search</h3>
-        <table>
-          <thead>
-            <tr><th>Student ID</th><th>Name</th><th>Grade</th><th>House</th><th>Action</th></tr>
-          </thead>
-          <tbody>
-            {students.map((student) => (
-              <tr key={student.id}>
-                <td>{student.student_id}</td>
-                <td>{student.name}</td>
-                <td>{student.grade}</td>
-                <td>{student.house_name}</td>
-                <td>
-                  <button className="btn" onClick={() => addParticipant(student.id)}>Add Participant</button>
-                </td>
-              </tr>
+      <section className="card">
+        <div className="toolbar">
+          <select aria-label="Event" value={eventId} onChange={(e) => setEventId(e.target.value)}>
+            <option value="">Select Event</option>
+            {events.map((e) => (
+              <option key={e.id} value={e.id}>{e.name} - {e.age_category}, {e.gender_category} ({e.participant_count})</option>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </select>
+          {event && <button className="btn danger" onClick={deleteEvent}>Delete Event</button>}
+        </div>
 
-      <div className="card">
-        <h3>Event Participant List</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Participant ID</th><th>Student ID</th><th>Student Name</th><th>House</th>
-              <th>Grade</th><th>Division</th><th>Event Name</th><th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {participants.map((p) => (
-              <tr key={p.participant_id}>
-                <td>{p.participant_id}</td>
-                <td>{p.student_id}</td>
-                <td>{p.student_name}</td>
-                <td>{p.house}</td>
-                <td>{p.grade}</td>
-                <td>{p.division}</td>
-                <td>{p.event_name}</td>
-                <td className="action-cell">
-                  <button className="btn" onClick={() => navigate(`/student-profile?studentId=${p.student_db_id}`)}>View</button>
-                  <button className="btn danger" onClick={() => removeParticipant(p.participant_id)}>Remove</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        {event && (
+          <form className="toolbar player-lookup" onSubmit={find}>
+            <input ref={input} required autoFocus aria-label="Student ID or admission number" placeholder="Student ID (S0001B) or admission number" value={code} onChange={(e) => { setCode(e.target.value); setFound(null); }} />
+            <button className="btn" type="submit">Find</button>
+          </form>
+        )}
+
+        {found && (
+          <div className={`found-student ${houseClass(found.house_name)}`}>
+            <div>
+              <strong>{found.name}</strong>
+              <p className="muted">{found.student_id} | Admission {found.student_number} | {found.gender} | Grade {found.grade} {found.division} | Born {found.date_of_birth || "-"}</p>
+              <span className={`house-badge ${houseClass(found.house_name)}`}>{found.house_name}</span>
+              {wrongGender && <p className="error">This event is for {event.gender_category} students.</p>}
+            </div>
+            <button className="btn" autoFocus disabled={wrongGender} onClick={add}>Add to event</button>
+          </div>
+        )}
+
+        {message.text && <p className={message.ok ? "success-text" : "error"} role="status">{message.text}</p>}
+      </section>
+
+      {event && (
+        <div className="house-grid">
+          {HOUSES.map((house) => {
+            const team = players.filter((p) => p.house === house);
+            return (
+              <section key={house} className={`card house-team ${houseClass(house)}`}>
+                <h3>{house} ({team.length})</h3>
+                {team.map((p) => (
+                  <div key={p.participant_id} className="player-row">
+                    <div>
+                      <strong>{p.student_name}</strong>
+                      <span className="muted">{p.student_id} | Grade {p.grade} {p.division}</span>
+                    </div>
+                    <button className="btn danger small" onClick={() => remove(p)}>Remove</button>
+                  </div>
+                ))}
+                {team.length === 0 && <p className="muted">No players yet.</p>}
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,10 @@ import { env } from "./env.js";
 
 const { Pool } = pg;
 
+// Keep DATE columns as "YYYY-MM-DD" text. Turning them into JS Date objects shifts
+// the day in timezones ahead of UTC and breaks round-trips through the edit form.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
 const poolConfig = {
   connectionString: env.databaseUrl
 };

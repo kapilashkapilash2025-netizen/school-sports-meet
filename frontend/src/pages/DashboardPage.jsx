@@ -1,19 +1,21 @@
+import HouseRace from "../components/HouseRace";
+import Icon from "../components/Icon";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/client";
 
 const QUICK_ACTIONS = [
-  { title: "Students", description: "Register and manage competitors.", path: "/students" },
-  { title: "Houses", description: "Review house colors, counts, and standings.", path: "/houses" },
-  { title: "Events", description: "Create events and update manual points.", path: "/events" },
-  { title: "Results", description: "Enter official results and scoring.", path: "/results" },
-  { title: "Leaderboard", description: "See the current champion race.", path: "/leaderboard" },
-  { title: "Admin", description: "Open the control center for key tasks.", path: "/admin" }
+  { icon: "students", title: "Students", description: "Register and manage competitors.", path: "/students" },
+  { icon: "houses", title: "Houses", description: "Review house colors, counts, and standings.", path: "/houses" },
+  { icon: "events", title: "Events", description: "Create events and update manual points.", path: "/events" },
+  { icon: "results", title: "Results", description: "Enter official results and scoring.", path: "/results" },
+  { icon: "leaderboard", title: "Leaderboard", description: "See the current champion race.", path: "/leaderboard" },
+  { icon: "admin", title: "Admin", description: "Open the control center for key tasks.", path: "/admin" }
 ];
 
 function heroMessage(row) {
-  if (!row) return "Competition is ready to begin.";
+  if (!row || !Number(row.total_points)) return "Competition is ready to begin.";
   return `${row.house_name} is currently leading with ${row.total_points} points.`;
 }
 
@@ -74,10 +76,10 @@ export default function DashboardPage() {
       </section>
 
       <section className="stats-row dashboard-stats-row">
-        <article className="stat-card"><h3>Total Students</h3><p>{metrics.total_students}</p></article>
-        <article className="stat-card"><h3>Events Added</h3><p>{eventBreakdown.length}</p></article>
-        <article className="stat-card"><h3>Total Participants</h3><p>{metrics.total_participants}</p></article>
-        <article className="stat-card"><h3>Total Houses</h3><p>{houses.length}</p></article>
+        <article className="stat-card"><Icon name="students" /><h3>Total Students</h3><p>{metrics.total_students}</p></article>
+        <article className="stat-card"><Icon name="events" /><h3>Events Added</h3><p>{eventBreakdown.length}</p></article>
+        <article className="stat-card"><Icon name="participants" /><h3>Total Participants</h3><p>{metrics.total_participants}</p></article>
+        <article className="stat-card"><Icon name="houses" /><h3>Total Houses</h3><p>{houses.length}</p></article>
       </section>
 
       <section className="dashboard-grid">
@@ -91,6 +93,7 @@ export default function DashboardPage() {
           <div className="quick-action-grid">
             {QUICK_ACTIONS.map((item) => (
               <button key={item.path} className="quick-action-card" onClick={() => navigate(item.path)}>
+                <Icon name={item.icon} />
                 <strong>{item.title}</strong>
                 <span>{item.description}</span>
               </button>
@@ -105,17 +108,7 @@ export default function DashboardPage() {
               <p className="muted">Live championship preview</p>
             </div>
           </div>
-          <div className="dashboard-leaderboard-list">
-            {leaderboard.map((row) => (
-              <div key={row.id} className={`dashboard-leader-row ${row.rank === 1 ? "leader-row-top" : ""}`}>
-                <span className="dashboard-rank">#{row.rank}</span>
-                <div>
-                  <strong>{row.house_name}</strong>
-                  <p>{row.total_points} points</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          <HouseRace rows={leaderboard} />
         </article>
       </section>
 

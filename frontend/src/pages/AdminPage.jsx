@@ -1,3 +1,4 @@
+import ChangePasswordForm from "../components/ChangePasswordForm";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -62,6 +63,21 @@ export default function AdminPage() {
         <article className="stat-card"><h3>Participants</h3><p>{metrics.total_participants}</p></article>
         <article className="stat-card"><h3>Signed In As</h3><p className="stat-text-small">{admin?.email || "admin@school.local"}</p></article>
       </section>
+
+      <section className="card">
+        <div className="panel-head-row">
+          <div>
+            <h3>User Manual</h3>
+            <p className="muted">Step-by-step guide for teachers (PDF, English).</p>
+          </div>
+          <div className="toolbar">
+            <a className="btn" href="/Teacher_User_Manual.pdf" target="_blank" rel="noreferrer">Open Manual</a>
+            <a className="btn ghost" href="/Teacher_User_Manual.pdf" download>Download</a>
+          </div>
+        </div>
+      </section>
+
+      <ChangePasswordForm />
 
       <section className="admin-action-grid">
         {ADMIN_ACTIONS.map((action) => (

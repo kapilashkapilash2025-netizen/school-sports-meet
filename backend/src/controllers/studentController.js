@@ -1,3 +1,5 @@
+import { importStudents } from "../services/bulkStudentService.js";
+import { countStudents, lookupStudent } from "../services/studentService.js";
 import {
   createStudent,
   deleteStudent,
@@ -32,7 +34,7 @@ export async function updateStudentHandler(req, res, next) {
 
 export async function deleteStudentHandler(req, res, next) {
   try {
-    await deleteStudent(Number(req.params.id));
+    await deleteStudent(Number(req.params.id), { force: req.query.force === "true" });
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -41,7 +43,7 @@ export async function deleteStudentHandler(req, res, next) {
 
 export async function listStudentsHandler(req, res, next) {
   try {
-    const students = await listStudents(req.query.search || "");
+    const students = await listStudents(req.query.search || "", req.query.page);
     res.json(students);
   } catch (error) {
     next(error);
@@ -103,3 +105,26 @@ export async function studentImportCommitHandler(req, res, next) {
   }
 }
 
+export async function bulkImportHandler(req, res, next) {
+  try {
+    res.json(await importStudents(req.body?.rows, { dryRun: req.body?.dryRun !== false }));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function countStudentsHandler(req, res, next) {
+  try {
+    res.json({ total: await countStudents(req.query.search || "") });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function lookupStudentHandler(req, res, next) {
+  try {
+    res.json(await lookupStudent(req.params.code));
+  } catch (error) {
+    next(error);
+  }
+}

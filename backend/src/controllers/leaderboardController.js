@@ -4,8 +4,7 @@ import {
   getEventPointsBreakdown,
   getHouseChampion,
   getLeaderboard,
-  saveManualEventPoints,
-  upsertOfficialSheetPoints
+  saveManualEventPoints
 } from "../services/leaderboardService.js";
 
 export async function leaderboardHandler(_req, res, next) {
@@ -21,18 +20,6 @@ export async function houseChampionHandler(_req, res, next) {
   try {
     const champion = await getHouseChampion();
     res.json(champion);
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function loadOfficialSheetPointsHandler(_req, res, next) {
-  try {
-    const rows = await upsertOfficialSheetPoints();
-    res.json({
-      message: "Official result sheet points loaded successfully.",
-      leaderboard: rows
-    });
   } catch (error) {
     next(error);
   }

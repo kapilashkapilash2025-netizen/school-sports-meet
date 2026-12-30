@@ -10,8 +10,8 @@ const AUDIENCE_TABS = [
   { key: "other", label: "Other" }
 ];
 const CHART_GROUPS = [
-  { key: "PRIMARY", label: "Secondary Events", description: "This is the existing chart with the events you already entered." },
-  { key: "SECONDARY", label: "Primary Events", description: "Use this new chart for a separate primary section." }
+  { key: "PRIMARY", label: "Secondary Events", description: "House points for the secondary section." },
+  { key: "SECONDARY", label: "Primary Events", description: "House points for the primary section." }
 ];
 
 function normalizeKey(value) {
@@ -81,7 +81,6 @@ function toSavePayload(rows) {
 export default function EventPage() {
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [autosaving, setAutosaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -108,7 +107,7 @@ export default function EventPage() {
   }, [rows]);
 
   useEffect(() => {
-    if (!dirtyRows || loading || deleting || saving) return undefined;
+    if (!dirtyRows || deleting || saving) return undefined;
 
     const timer = setTimeout(async () => {
       setAutosaving(true);
@@ -126,22 +125,7 @@ export default function EventPage() {
     }, 900);
 
     return () => clearTimeout(timer);
-  }, [rows, dirtyRows, loading, deleting, saving]);
-
-  const loadOfficialPoints = async () => {
-    setLoading(true);
-    setStatus("");
-
-    try {
-      await api.post("/leaderboard/load-official-sheet");
-      await loadBreakdown();
-      setStatus("Official event points loaded into the existing secondary chart. Road Race is excluded from these charts.");
-    } catch (error) {
-      setStatus(error.response?.data?.message || "Failed to load event points.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [rows, dirtyRows, deleting, saving]);
 
   const updateCell = (eventId, houseLabel, value) => {
     const sanitized = value.replace(/[^0-9]/g, "");
@@ -275,13 +259,10 @@ export default function EventPage() {
       <div className="page-head page-head-row">
         <h2>Event Results</h2>
         <div className="action-cell">
-          <button className="btn secondary" onClick={loadOfficialPoints} disabled={loading || saving || deleting || autosaving}>
-            {loading ? "Loading..." : "Load Official Event Points"}
-          </button>
-          <button className="btn danger" onClick={deleteSelected} disabled={deleting || loading || saving || autosaving}>
+          <button className="btn danger" onClick={deleteSelected} disabled={deleting || saving || autosaving}>
             {deleting ? "Deleting..." : `Delete Selected (${selectedEventIds.length})`}
           </button>
-          <button className="btn" onClick={saveAll} disabled={saving || loading || deleting || autosaving}>
+          <button className="btn" onClick={saveAll} disabled={saving || deleting || autosaving}>
             {saving ? "Saving..." : autosaving ? "Auto-saving..." : "Save Now"}
           </button>
         </div>
@@ -293,7 +274,7 @@ export default function EventPage() {
         <div className="panel-head-row">
           <div>
             <h3>Chart Event Setup</h3>
-            <p className="muted">The existing event table is now your Secondary table. Road Race will not appear in these charts.</p>
+            <p className="muted">Add an event, then type the points each house earned. Changes save automatically.</p>
           </div>
         </div>
 

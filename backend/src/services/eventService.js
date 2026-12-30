@@ -6,79 +6,6 @@ import { normalizeScoringMode, toUiScoringType } from "../utils/scoringMode.js";
 const allowedAges = ["Under 12", "Under 14", "Under 16", "Under 18", "Under 20"];
 const allowedGenders = ["Male", "Female", "Mixed"];
 
-const OFFICIAL_EVENTS = [
-  {
-    name: "Volleyball Boys",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Male",
-    scoring_mode: "position"
-  },
-  {
-    name: "Volleyball Girls",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Female",
-    scoring_mode: "position"
-  },
-  {
-    name: "Net Ball Girls",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Female",
-    scoring_mode: "position"
-  },
-  {
-    name: "Cricket Boys",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Male",
-    scoring_mode: "position"
-  },
-  {
-    name: "Cricket Girls",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Female",
-    scoring_mode: "position"
-  },
-  {
-    name: "Ella Boys",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Male",
-    scoring_mode: "position"
-  },
-  {
-    name: "Ella Girls",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Female",
-    scoring_mode: "position"
-  },
-  {
-    name: "Football Boys",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Male",
-    scoring_mode: "position"
-  },
-  {
-    name: "Carrom",
-    event_type: "Group Game",
-    age_category: "Under 14",
-    gender_category: "Mixed",
-    scoring_mode: "position"
-  },
-  {
-    name: "Road Race",
-    event_type: "Track",
-    age_category: "Under 14",
-    gender_category: "Male",
-    scoring_mode: "position"
-  }
-];
-
 function validateEventPayload(payload) {
   if (!allowedAges.includes(payload.age_category)) {
     throw Object.assign(new Error("Invalid age category"), { statusCode: 400 });
@@ -139,70 +66,10 @@ export async function createEvent(payload) {
   }
 }
 
-export async function loadOfficialEvents() {
-  const client = await db.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const defaultDate = new Date().toISOString().slice(0, 10);
-
-    for (const event of OFFICIAL_EVENTS) {
-      const existing = await client.query("SELECT id FROM events WHERE LOWER(name) = LOWER($1) LIMIT 1", [
-        event.name
-      ]);
-
-      if (existing.rows[0]) {
-        await client.query(
-          `
-            UPDATE events
-            SET event_type = $1,
-                age_category = $2,
-                gender_category = $3,
-                scoring_mode = $4,
-                updated_at = NOW()
-            WHERE id = $5
-          `,
-          [
-            event.event_type,
-            event.age_category,
-            event.gender_category,
-            event.scoring_mode,
-            existing.rows[0].id
-          ]
-        );
-      } else {
-        await client.query(
-          `
-            INSERT INTO events (
-              name, event_type, age_category, gender_category, scoring_mode, event_date
-            ) VALUES ($1,$2,$3,$4,$5,$6)
-          `,
-          [
-            event.name,
-            event.event_type,
-            event.age_category,
-            event.gender_category,
-            event.scoring_mode,
-            defaultDate
-          ]
-        );
-      }
-    }
-
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-
-  return listEvents();
-}
-
 export async function listEvents() {
+  // Sorted from a subquery: Postgres rejects an output alias inside an ORDER BY expression.
   const result = await query(`
+    SELECT * FROM (
     SELECT
       e.*,
       COALESCE(ep.participant_count, 0) AS participant_count,
@@ -225,15 +92,16 @@ export async function listEvents() {
       FROM event_participants
       GROUP BY event_id
     ) ep ON ep.event_id = e.id
+    ) listed
     ORDER BY
       CASE
-        WHEN e.event_type = 'Group Game' THEN 1
-        WHEN e.event_type = 'Track' THEN 2
+        WHEN listed.event_type = 'Group Game' THEN 1
+        WHEN listed.event_type = 'Track' THEN 2
         ELSE 3
       END,
-      CASE WHEN LOWER(e.name) = 'road race' THEN 999 ELSE display_order END,
-      e.event_date,
-      e.name
+      CASE WHEN LOWER(listed.name) = 'road race' THEN 999 ELSE listed.display_order END,
+      listed.event_date,
+      listed.name
   `);
 
   return result.rows.map((row) => ({
@@ -339,4 +207,15 @@ export async function getDashboardMetrics() {
       (SELECT COUNT(*)::int FROM event_participants) AS total_participants
   `);
   return result.rows[0];
+}
+
+export async function deleteEvent(eventId) {
+  const scored = await query("SELECT 1 FROM event_results WHERE event_id = $1 LIMIT 1", [eventId]);
+  if (scored.rows[0]) {
+    throw Object.assign(new Error("This event has results, so it cannot be deleted."), { statusCode: 409 });
+  }
+  const result = await query("DELETE FROM events WHERE id = $1 RETURNING id", [eventId]);
+  if (!result.rows[0]) {
+    throw Object.assign(new Error("Event not found"), { statusCode: 404 });
+  }
 }

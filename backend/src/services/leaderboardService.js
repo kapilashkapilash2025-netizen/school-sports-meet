@@ -7,38 +7,6 @@ const CACHE_TTL_MS = 5000;
 const leaderboardCache = { value: null, expiresAt: 0 };
 const eventBreakdownCache = { value: null, expiresAt: 0 };
 
-const OFFICIAL_SHEET_ROWS = [
-  ["Vipulanthar", "Volleyball Boys", "Group Game", 10],
-  ["Valluvar", "Volleyball Boys", "Group Game", 0],
-  ["Navalar", "Volleyball Boys", "Group Game", 5],
-  ["Bharathi", "Volleyball Boys", "Group Game", 7],
-
-  ["Vipulanthar", "Volleyball Girls", "Group Game", 5],
-  ["Valluvar", "Volleyball Girls", "Group Game", 10],
-  ["Navalar", "Volleyball Girls", "Group Game", 7],
-  ["Bharathi", "Volleyball Girls", "Group Game", 0],
-
-  ["Vipulanthar", "Net Ball Girls", "Group Game", 7],
-  ["Valluvar", "Net Ball Girls", "Group Game", 10],
-  ["Navalar", "Net Ball Girls", "Group Game", 0],
-  ["Bharathi", "Net Ball Girls", "Group Game", 5],
-
-  ["Vipulanthar", "Cricket Boys", "Group Game", 5],
-  ["Valluvar", "Cricket Boys", "Group Game", 10],
-  ["Navalar", "Cricket Boys", "Group Game", 0],
-  ["Bharathi", "Cricket Boys", "Group Game", 7],
-
-  ["Vipulanthar", "Ella Boys", "Group Game", 7],
-  ["Valluvar", "Ella Boys", "Group Game", 10],
-  ["Navalar", "Ella Boys", "Group Game", 5],
-  ["Bharathi", "Ella Boys", "Group Game", 0],
-
-  ["Vipulanthar", "Ella Girls", "Group Game", 7],
-  ["Valluvar", "Ella Girls", "Group Game", 5],
-  ["Navalar", "Ella Girls", "Group Game", 5],
-  ["Bharathi", "Ella Girls", "Group Game", 10]
-];
-
 function readCache(cache) {
   return cache.value && cache.expiresAt > Date.now() ? cache.value : null;
 }
@@ -54,13 +22,6 @@ export function invalidateLeaderboardCaches() {
   leaderboardCache.expiresAt = 0;
   eventBreakdownCache.value = null;
   eventBreakdownCache.expiresAt = 0;
-}
-
-function normalizeHouseName(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/\s+house/g, "")
-    .replace(/[^a-z]/g, "");
 }
 
 function toSection(eventType) {
@@ -88,26 +49,6 @@ function chartGroupSortValue(value) {
 async function getHouseRows(client) {
   const result = await client.query("SELECT id, name FROM houses ORDER BY name");
   return result.rows;
-}
-
-function resolveHouseIdByName(houseRows, inputName) {
-  const wanted = normalizeHouseName(inputName);
-
-  for (const row of houseRows) {
-    const key = normalizeHouseName(row.name);
-    if (
-      key.includes(wanted) ||
-      wanted.includes(key) ||
-      (wanted.includes("valluvar") && key.includes("valuvar")) ||
-      (wanted.includes("valuvar") && key.includes("valluvar")) ||
-      (wanted.includes("bharathi") && key.includes("barathi")) ||
-      (wanted.includes("barathi") && key.includes("bharathi"))
-    ) {
-      return row.id;
-    }
-  }
-
-  throw Object.assign(new Error(`House mapping not found for '${inputName}'`), { statusCode: 400 });
 }
 
 async function ensureManualEvent(client, eventName, eventType, chartGroup) {
@@ -242,48 +183,6 @@ export async function deleteManualEvents(eventIds) {
   await query("DELETE FROM manual_events WHERE id = ANY($1::int[])", [normalizedIds]);
   invalidateLeaderboardCaches();
   return getEventPointsBreakdown();
-}
-
-export async function upsertOfficialSheetPoints() {
-  const client = await db.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const houseRows = await getHouseRows(client);
-
-    await client.query("DELETE FROM house_manual_points WHERE source_key = $1", [OFFICIAL_SOURCE_KEY]);
-
-    const eventNames = [...new Set(OFFICIAL_SHEET_ROWS.map((row) => row[1]))];
-    await client.query("DELETE FROM manual_events WHERE event_name = ANY($1::text[])", [eventNames]);
-
-    for (const [houseName, eventName, eventType, points] of OFFICIAL_SHEET_ROWS) {
-      const eventId = await ensureManualEvent(client, eventName, eventType, DEFAULT_CHART_GROUP);
-      const houseId = resolveHouseIdByName(houseRows, houseName);
-
-      await client.query(
-        `
-          INSERT INTO manual_event_results (event_id, house_id, points)
-          VALUES ($1, $2, $3)
-          ON CONFLICT (event_id, house_id)
-          DO UPDATE SET
-            points = EXCLUDED.points,
-            updated_at = NOW()
-        `,
-        [eventId, houseId, points]
-      );
-    }
-
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-
-  invalidateLeaderboardCaches();
-  return getLeaderboard();
 }
 
 export async function getLeaderboard() {
