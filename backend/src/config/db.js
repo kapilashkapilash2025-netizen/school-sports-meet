@@ -17,6 +17,11 @@ if (env.databaseSsl) {
   };
 }
 
+// Each serverless instance keeps its own pool, so keep it small there.
+if (process.env.VERCEL) {
+  poolConfig.max = 3;
+}
+
 export const db = new Pool(poolConfig);
 
 export const query = (text, params) => db.query(text, params);

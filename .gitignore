@@ -11,3 +11,5 @@ backend/import_outputs/
 backend/node_modules/
 frontend/node_modules/
 frontend/dist/
+.vercel
+.env*

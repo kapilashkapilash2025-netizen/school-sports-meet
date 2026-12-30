@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+.vercel
+.git
+database
+docs
+backend/.pydeps
+backend/import_outputs

@@ -1,0 +1,6 @@
+{
+  "name": "school-sports-meet",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" }
+}
